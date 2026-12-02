@@ -25,6 +25,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-ml.txt
 
+      # Fase I: registra en movements/portfolio los fills de Alpaca paper (ordenes
+      # enviadas por decide-cron que se ejecutaron en la apertura). Idempotente;
+      # sin ALPACA_* queda inerte.
+      - name: Sync Alpaca paper fills (--write)
+        env:
+          PYTHONUTF8: "1"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: python -m app.pipeline.alpaca_sync --write
+
       - name: Run snapshot pipeline (--write)
         env:
           PYTHONUTF8: "1"

@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
 
+    # ── Broker Alpaca (Fase I) — SOLO paper trading ───────────
+    # Sin keys la ejecución queda inerte (decide --execute solo informa y sigue).
+    # Live (dinero real) está fuera de alcance: alpaca_paper=False se rechaza.
+    alpaca_api_key: str = ""
+    alpaca_secret_key: str = ""
+    alpaca_paper: bool = True
+
     # ── App ───────────────────────────────────────────────────
     app_name: str = "Tesis MCD USACH — Backend ML"
     debug: bool = False

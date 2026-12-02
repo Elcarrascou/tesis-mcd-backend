@@ -8,10 +8,12 @@ Modelo de datos:
 - Las POSICIONES (cantidad, costo promedio) son la fuente de verdad y viven en la
   tabla `portfolio`; este pipeline NO las cambia, solo recalcula su valuación
   (current_price / market_value / unrealized_pnl / weight_pct).
-- El portafolio mantiene además una CAJA fija (`CASH_USD`). Por eso
-  total_value = equity (suma de market_value) + caja.
-- Retorno acumulado = total_value vs capital inicial (costo de las posiciones +
-  caja). Retorno diario = total_value vs la última fila de `performance`.
+- CAJA = `CASH_USD` inicial ± las órdenes ejecutadas por el broker (Fase I):
+  compras la restan, ventas la suman (`book_from_movements`). Sin fills del
+  broker la caja es exactamente `CASH_USD`. total_value = equity + caja.
+- Retorno acumulado = total_value vs capital inicial FIJO (costo del seed +
+  `CASH_USD`); así las ganancias realizadas por ventas no se pierden.
+  Retorno diario = total_value vs la última fila de `performance`.
 - Benchmark = retorno buy&hold del ETF SPY (S&P 500) desde la fecha de inicio
   del portafolio: los activos son acciones listadas en EE.UU., por lo que el
   índice de referencia debe ser del mismo mercado.
@@ -32,6 +34,7 @@ import pandas as pd
 from app.data.yahoo import get_history, get_quote
 from app.db.supabase_client import (
     get_last_performance,
+    get_movements,
     get_portfolio,
     upsert_performance,
     upsert_portfolio,
@@ -48,6 +51,25 @@ INCEPTION_DATE = "2026-01-02"
 # acciones listadas en EE.UU. → el benchmark debe ser del mismo mercado.
 # (ECH/^DJI siguen como benchmarks comparativos solo en el backtest.)
 BENCHMARK_SYMBOL = "SPY"
+
+
+def book_from_movements(
+    movements: list[dict], base_cash: float = CASH_USD
+) -> tuple[float, float]:
+    """(capital_inicial, caja_actual) desde el libro de movimientos.
+
+    Seed = movimientos sin `alpaca_order_id` (ya forman parte del capital
+    inicial). Fills del broker = con `alpaca_order_id`: compras restan caja,
+    ventas suman.
+    """
+    seed_cost = sum(float(m["amount"]) for m in movements if not m.get("alpaca_order_id"))
+    cash = base_cash
+    for m in movements:
+        if not m.get("alpaca_order_id"):
+            continue
+        amt = float(m["amount"])
+        cash += -amt if m["side"] == "buy" else amt
+    return seed_cost + base_cash, cash
 
 
 def fetch_prices(symbols: list[str]) -> dict[str, float]:
@@ -75,13 +97,16 @@ def build_snapshot(
     cash: float = CASH_USD,
     prev_total_value: float | None = None,
     benchmark_return_pct: float | None = None,
+    initial_capital: float | None = None,
 ) -> tuple[list[dict], dict]:
     """Calcula filas de portfolio (valuación) y la fila diaria de performance.
 
-    Función pura (sin red ni Supabase) para poder testearla.
+    Función pura (sin red ni Supabase) para poder testearla. Si no se pasa
+    `initial_capital` se usa costo de las posiciones + caja.
     """
-    cost_basis = sum(float(p["quantity"]) * float(p["avg_price"]) for p in positions)
-    initial_capital = cost_basis + cash
+    if initial_capital is None:
+        cost_basis = sum(float(p["quantity"]) * float(p["avg_price"]) for p in positions)
+        initial_capital = cost_basis + cash
     now_iso = datetime.now(UTC).isoformat()
 
     pf_rows: list[dict] = []
@@ -148,11 +173,19 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001
         print(f"  ! benchmark {BENCHMARK_SYMBOL}: {e}")
 
+    movements = get_movements()
+    if movements:
+        initial_capital, cash = book_from_movements(movements)
+    else:
+        initial_capital, cash = None, CASH_USD
+    print(f"  caja={cash:.2f}  capital inicial={initial_capital}")
+
     snap_date = args.date or date.today().isoformat()
     pf_rows, perf_row = build_snapshot(
         positions, prices,
-        snapshot_date=snap_date, cash=CASH_USD,
+        snapshot_date=snap_date, cash=cash,
         prev_total_value=prev_total, benchmark_return_pct=bench,
+        initial_capital=initial_capital,
     )
 
     for r in pf_rows:

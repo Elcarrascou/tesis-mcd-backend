@@ -65,6 +65,30 @@ def upsert_portfolio(rows: list[dict]) -> None:
     get_client().table("portfolio").upsert(rows, on_conflict="symbol").execute()
 
 
+def delete_position(symbol: str) -> None:
+    """Elimina una posición cerrada (cantidad 0) del portafolio."""
+    get_client().table("portfolio").delete().eq("symbol", symbol).execute()
+
+
+def get_movements() -> list[dict]:
+    """Libro de movimientos (seed + fills del broker), en orden cronológico."""
+    res = (
+        get_client()
+        .table("movements")
+        .select("symbol,side,quantity,price,amount,alpaca_order_id,executed_at")
+        .order("executed_at")
+        .execute()
+    )
+    return res.data or []
+
+
+def insert_movements(rows: list[dict]) -> None:
+    """Agrega fills del broker a movements (Fase I)."""
+    if not rows:
+        return
+    get_client().table("movements").insert(rows).execute()
+
+
 def replace_movements(rows: list[dict]) -> None:
     """Reemplaza TODOS los movimientos (re-seed coherente, ver app/pipeline/reseed.py)."""
     if not rows:

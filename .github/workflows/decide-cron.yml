@@ -4,6 +4,8 @@ name: Decide cron
 # Espeja predict-cron.yml y corre justo despues (consume las predicciones frescas).
 # Motor anthropic (Claude Haiku reescribe el rationale; la decision sigue siendo
 # determinista/auditable). Si falta ANTHROPIC_API_KEY el router cae a rule-based.
+# --execute envia las ordenes a Alpaca PAPER (Fase I, sin dinero real); sin
+# ALPACA_* la ejecucion queda inerte y el job termina OK.
 on:
   schedule:
     # 11:10 UTC ~ 07:10 Chile, 10 min despues del predict-cron.
@@ -27,10 +29,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-ml.txt
 
-      - name: Run decision pipeline (--write)
+      - name: Run decision pipeline (--write --execute)
         env:
           PYTHONUTF8: "1"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python -m app.pipeline.decide --engine anthropic --write
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: python -m app.pipeline.decide --engine anthropic --write --execute
