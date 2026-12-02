@@ -57,7 +57,7 @@
 | D2 | Alpaca paper trading (gratis) | Sí / No | ⏳ |
 | D3 | Rationale LLM | Claude API (pago bajo) / Ollama (gratis) / rule-based | ✅ Claude API (Haiku 4.5) |
 | D4 | Autoría documentos | Yo redacto borrador / esqueleto+tú rellenas / tú los provees | ⏳ |
-| D5 | Supabase Pro | Cuándo (ver §7) | ⏳ |
+| D5 | Supabase Pro | Cuándo (ver §7) | ✅ Pagado 2026-12-02 |
 | D6 | OpenClaw en Hostinger | Cuándo / si va (ver §8) | ⏳ |
 
 ---
@@ -261,11 +261,20 @@ actividad**, backups limitados, y egress/recursos acotados para un demo en vivo.
 3. Si la BD se acerca a límites del free (500 MB / egress) — improbable a esta escala.
 4. Si se requiere un **segundo proyecto** (staging) además del de producción.
 
-**Acción al pagar:** upgrade del proyecto `xzedmtnouzarsslyglbe` a Pro; verificar que
-no se pausó; activar backups; revisar `get_advisors` (security/perf).
+**Acción al pagar:** upgrade de la org a Pro; verificar que el proyecto
+`xzedmtnouzarsslyglbe` no se pausó; revisar `get_advisors` (security/perf). Los backups
+diarios vienen incluidos en Pro; **PITR es add-on pagado y NO lo cubre el Spend Cap → no activar**.
 
-> Recomendación: **NO pagar todavía.** Mantener free mientras el cron lo conserve
-> activo; subir a Pro en la semana previa a la defensa (o al conectar OpenClaw).
+> ✅ **Pagado 2026-12-02** (org Elcarrasco → plan `pro`). Verificado: proyecto
+> ACTIVE_HEALTHY, healthcheck OK, advisors health sin hallazgos.
+>
+> **Costo esperado:** US$25 fijo (por adelantado) + compute por hora (en atraso).
+> Los US$10 de compute credits cubren **un** proyecto Micro/Nano. Con el Spend Cap ON
+> no se cobra sobreuso de egress/storage/MAU (se restringe en vez de cobrar), pero
+> **compute, IPv4, PITR, custom domain y log drains NO los cubre el Spend Cap**.
+> La org tiene un 2º proyecto activo (`Panel-GG-DCU`, ajeno a la tesis) → ~US$10/mes
+> extra mientras siga activo en esta org (pausarlo o transferirlo a una org free).
+> Tras la defensa: downgrade a Free (se devuelve como crédito, no reembolso).
 
 ---
 
@@ -320,3 +329,4 @@ suficiente para la defensa.
 | 2026-12-02 | I1 aceptación | Keys paper en `.env`; cuenta paper ACTIVE limpia → bootstrap 6/6 fills (AAPL 40, GOOGL 30, MSFT 25, NVDA 18, SQM 35, TSLA 22). Railway pasado a Hobby → redeploy `5c5722d` ACTIVE: `/health` 200, `/predict/NVDA` 4 modelos, CORS Vercel OK. Pendiente secrets GitHub ALPACA_* | — |
 | 2026-12-02 | OPS healthcheck | `app/pipeline/healthcheck.py` + `healthcheck.yml` (dispatch + lunes 10:30 UTC): Supabase, Alpaca paper (cuenta, reloj, cuadratura libro/broker), Anthropic (llamada mínima; el router cae en silencio a rule-based) y `/health` Railway; solo lectura, sin imprimir credenciales; 6 tests. Run #1 en Actions: supabase/alpaca/api OK; **anthropic SKIP (falta secret `ANTHROPIC_API_KEY`)** → job rojo por `--strict` | bk `0d6247c` |
 | 2026-12-02 | OPS secrets OK | Secret `ANTHROPIC_API_KEY` cargado por el autor. Healthcheck #2 en Actions **4/4 OK**: supabase (6 posiciones), alpaca paper (ACTIVE, libro = broker, 0 órdenes abiertas), anthropic (`claude-haiku-4-5` responde), api `/health` 200. Todas las integraciones habilitadas; primeras órdenes reales del agente en decide-cron 2026-12-03 11:10 UTC | bk `96d8613` |
+| 2026-12-02 | D5 Supabase Pro | Autor paga Pro (org `pro`). Validado post-upgrade: proyecto tesis ACTIVE_HEALTHY; BD con portfolio 6, performance 231 (último 2026-12-02), ai_decisions 503, ml_predictions 1992; healthcheck local supabase/alpaca/api OK; portal Vercel 200; advisors health limpio, security 1 WARN (leaked password protection off). Costo: US$25 fijo + compute; 2º proyecto activo `Panel-GG-DCU` suma ~US$10/mes si sigue en la org | — |
