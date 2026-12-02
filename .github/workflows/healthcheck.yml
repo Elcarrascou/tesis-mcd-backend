@@ -1,0 +1,38 @@
+name: Healthcheck
+
+# Valida las integraciones con los secrets REALES del repo, en modo solo lectura:
+# Supabase, Alpaca paper (cuenta + cuadratura libro/broker), Anthropic (llamada
+# minima) y la API en Railway. No escribe ni envia ordenes. Falla (rojo) si
+# algun servicio no responde o si falta un secret (--strict).
+on:
+  workflow_dispatch: {}  # a mano desde la pestana Actions (p.ej. antes de la defensa)
+  schedule:
+    # Lunes 10:30 UTC: aviso temprano antes del primer cron de la semana.
+    - cron: "30 10 * * 1"
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-ml.txt
+
+      - name: Check integrations (read-only)
+        env:
+          PYTHONUTF8: "1"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: python -m app.pipeline.healthcheck --strict

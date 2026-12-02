@@ -65,6 +65,10 @@ class AlpacaPaperBroker:
         """Cantidad por símbolo en la cuenta paper (long > 0)."""
         return {p["symbol"]: float(p["qty"]) for p in self._get("/v2/positions")}
 
+    def clock(self) -> dict:
+        """Estado del mercado (is_open, next_open, next_close)."""
+        return self._get("/v2/clock")
+
     def open_orders(self) -> list[dict]:
         return list(self._get("/v2/orders", status="open", limit=500))
 
