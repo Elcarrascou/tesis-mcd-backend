@@ -162,8 +162,10 @@
   del snapshot. 15 tests nuevos (57 total). Supabase = libro; Alpaca = venue.
   ✅ Keys paper en `.env` local; **bootstrap hecho 2026-12-02** (6 compras `tesis-seed-*`
   ejecutadas en paper = posiciones del libro; sync no las duplica en `movements`).
-  **Pendiente (autor):** secrets GitHub `ALPACA_API_KEY`/`ALPACA_SECRET_KEY` para que
-  decide-cron/snapshot-cron operen solos.
+  ✅ Secrets GitHub `ALPACA_API_KEY`/`ALPACA_SECRET_KEY` cargados y **validados en
+  Actions** (Healthcheck #1: cuenta paper ACTIVE, libro = broker). Primera orden real del
+  agente: decide-cron del día hábil siguiente (cola → fill en apertura → sync del snapshot).
+  Chequeo continuo: `python -m app.pipeline.healthcheck` / workflow `healthcheck.yml`.
   Spec original: implementar en `app/agent/execute.py` un broker que
   envíe la orden intencionada a Alpaca **paper** API (`paper-api.alpaca.markets`) →
   registrar `movements` con `side/quantity/price/amount/alpaca_order_id`,
@@ -316,3 +318,4 @@ suficiente para la defensa.
 | 2026-12-02 | OPS retoma | Crons predict/decide/snapshot re-habilitados (GitHub los desactiva tras 60 días sin actividad) + `keepalive.yml` dominical; Vercel prod + auto-deploy OK; performance re-poblado hasta 2026-12-02; portal: ^IPSA (404 Yahoo) reemplazado y labels benchmark S&P 500. Railway: trial vencido (decisión autor). Secret `ANTHROPIC_API_KEY` ausente → decide cae a rule-based. Hueco predicciones oct–nov sin rellenar (intencional) | bk `0a8b750`, web `a149a23` |
 | 2026-12-02 | I1 | Ejecución paper Alpaca (httpx), conciliación de fills, caja del libro, crons con `--execute`/sync; 15 tests. Inerte hasta keys paper | bk `d3a9890` |
 | 2026-12-02 | I1 aceptación | Keys paper en `.env`; cuenta paper ACTIVE limpia → bootstrap 6/6 fills (AAPL 40, GOOGL 30, MSFT 25, NVDA 18, SQM 35, TSLA 22). Railway pasado a Hobby → redeploy `5c5722d` ACTIVE: `/health` 200, `/predict/NVDA` 4 modelos, CORS Vercel OK. Pendiente secrets GitHub ALPACA_* | — |
+| 2026-12-02 | OPS healthcheck | `app/pipeline/healthcheck.py` + `healthcheck.yml` (dispatch + lunes 10:30 UTC): Supabase, Alpaca paper (cuenta, reloj, cuadratura libro/broker), Anthropic (llamada mínima; el router cae en silencio a rule-based) y `/health` Railway; solo lectura, sin imprimir credenciales; 6 tests. Run #1 en Actions: supabase/alpaca/api OK; **anthropic SKIP (falta secret `ANTHROPIC_API_KEY`)** → job rojo por `--strict` | bk `0d6247c` |
