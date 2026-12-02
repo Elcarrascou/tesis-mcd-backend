@@ -1,0 +1,32 @@
+name: Keepalive crons
+
+# GitHub deshabilita los workflows `schedule` de un repo publico tras 60 dias sin
+# actividad (paso el 2026-09-30: predict/decide/snapshot quedaron apagados ~2 meses).
+# Este job re-habilita semanalmente los crons via REST
+# (PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable), lo que reinicia
+# el contador de inactividad sin commits artificiales. Se incluye a si mismo.
+# Docs: https://docs.github.com/en/rest/actions/workflows#enable-a-workflow
+on:
+  schedule:
+    # Domingo 12:00 UTC (fuera del horario de los crons diarios).
+    - cron: "0 12 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-enable scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for wf in predict-cron.yml decide-cron.yml snapshot-cron.yml keepalive.yml; do
+            gh api --method PUT "repos/${REPO}/actions/workflows/${wf}/enable"
+            state=$(gh api "repos/${REPO}/actions/workflows/${wf}" --jq .state)
+            echo "${wf}: ${state}"
+          done
