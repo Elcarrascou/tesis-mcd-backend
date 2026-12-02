@@ -129,9 +129,9 @@
   - Archivos: `config.py`, `app/agent/prompts.py`, `.github/workflows/decide-cron.yml`.
   - Aceptación: ✅ 6 `ai_decisions` con `engine=anthropic:claude-haiku-4-5` y rationale
     legible/específico en texto plano (verificado con `decide --engine anthropic --write`).
-  - **Pasos manuales (usuario):** agregar `ANTHROPIC_API_KEY` como (a) secret del repo
-    GitHub `tesis-mcd-backend` (para el cron) y (b) variable de entorno en Railway (para
-    `/decide` on-demand si se usa). **ROTAR la key compartida en chat** (quedó expuesta).
+  - ✅ Secret `ANTHROPIC_API_KEY` cargado en GitHub (2026-12-02) y validado en Actions
+    (Healthcheck #2: `claude-haiku-4-5` responde). Railway no la necesita (la API no
+    expone `/decide`). Desde el decide-cron del 2026-12-03 el rationale vuelve a ser LLM.
 - [x] **H2 · AUC ROC multiclase.** `predict_one` de XGBoost/RF ahora expone `proba`
   (dict clase→prob) vía nuevo campo `Prediction.proba` (excluido de `ml_predictions`).
   `app/ml/metrics.py::auc_macro` (One-vs-Rest macro, %); el backtest la calcula para los
@@ -319,3 +319,4 @@ suficiente para la defensa.
 | 2026-12-02 | I1 | Ejecución paper Alpaca (httpx), conciliación de fills, caja del libro, crons con `--execute`/sync; 15 tests. Inerte hasta keys paper | bk `d3a9890` |
 | 2026-12-02 | I1 aceptación | Keys paper en `.env`; cuenta paper ACTIVE limpia → bootstrap 6/6 fills (AAPL 40, GOOGL 30, MSFT 25, NVDA 18, SQM 35, TSLA 22). Railway pasado a Hobby → redeploy `5c5722d` ACTIVE: `/health` 200, `/predict/NVDA` 4 modelos, CORS Vercel OK. Pendiente secrets GitHub ALPACA_* | — |
 | 2026-12-02 | OPS healthcheck | `app/pipeline/healthcheck.py` + `healthcheck.yml` (dispatch + lunes 10:30 UTC): Supabase, Alpaca paper (cuenta, reloj, cuadratura libro/broker), Anthropic (llamada mínima; el router cae en silencio a rule-based) y `/health` Railway; solo lectura, sin imprimir credenciales; 6 tests. Run #1 en Actions: supabase/alpaca/api OK; **anthropic SKIP (falta secret `ANTHROPIC_API_KEY`)** → job rojo por `--strict` | bk `0d6247c` |
+| 2026-12-02 | OPS secrets OK | Secret `ANTHROPIC_API_KEY` cargado por el autor. Healthcheck #2 en Actions **4/4 OK**: supabase (6 posiciones), alpaca paper (ACTIVE, libro = broker, 0 órdenes abiertas), anthropic (`claude-haiku-4-5` responde), api `/health` 200. Todas las integraciones habilitadas; primeras órdenes reales del agente en decide-cron 2026-12-03 11:10 UTC | bk `96d8613` |
