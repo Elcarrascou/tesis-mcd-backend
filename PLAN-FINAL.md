@@ -43,7 +43,8 @@
    reales Yahoo (NVDA pre-split corregido, performance backfilled desde inception).
 3. ~~Agente sin LLM~~ → **H1 ✅** rationale con Claude Haiku 4.5 (`engine=anthropic`).
 4. ~~`decide --write` sin cron~~ → **G1 ✅** `decide-cron.yml` diario.
-5. Ejecución = stub (`execute.py` `intended`); qty ya dimensionada (H3), Alpaca pendiente (Fase I).
+5. ~~Ejecución = stub~~ → **I1 ✅ (código)** órdenes a Alpaca **paper** + conciliación de fills;
+   inerte hasta que el autor cree las API keys paper (ver I1).
 6. ~~AUC ROC multiclase pendiente~~ → **H2 ✅** métrica `auc` en `model_metrics` + página Evaluación.
 
 ---
@@ -150,7 +151,19 @@
 ### Fase I — Ejecución paper trading (Alpaca) `[MEDIA · gratis]` (según D2)
 **Objetivo:** "el sistema ejecuta" — órdenes reales simuladas, sin dinero real.
 
-- [ ] **I1 · Broker Alpaca paper.** Implementar en `app/agent/execute.py` un broker que
+- [x] **I1 · Broker Alpaca paper.** ✅ **Código 2026-12-02** (bk `d3a9890`). Implementado
+  con `httpx` (sin `alpaca-py`: 3 endpoints REST bastan, menos dependencias):
+  `app/agent/broker.py` (cliente fijo a paper, rechaza live, inerte sin keys),
+  `execute.py` `plan_orders` (compras ≤ caja del libro, ventas ≤ posición en el broker → nunca
+  corto; rebalance = venta parcial), `decide.py --execute` (market/day, `client_order_id`
+  idempotente por día), `app/pipeline/alpaca_sync.py` (fills → `movements` + `portfolio`,
+  dedupe por `alpaca_order_id`; `--bootstrap` espeja el seed en paper), `snapshot.py`
+  (caja = 5000 ± fills; capital inicial fijo). Crons: decide `--execute`, paso de sync antes
+  del snapshot. 15 tests nuevos (57 total). Supabase = libro; Alpaca = venue.
+  **Pendiente aceptación (autor):** crear API keys **paper** → `.env` local + secrets GitHub
+  `ALPACA_API_KEY`/`ALPACA_SECRET_KEY` → correr una vez
+  `python -m app.pipeline.alpaca_sync --bootstrap --write`.
+  Spec original: implementar en `app/agent/execute.py` un broker que
   envíe la orden intencionada a Alpaca **paper** API (`paper-api.alpaca.markets`) →
   registrar `movements` con `side/quantity/price/amount/alpaca_order_id`,
   status `filled`. Mantener dinero real (live) FUERA.
@@ -299,3 +312,5 @@ suficiente para la defensa.
 | 2026-08-01 | J1 | Anteproyecto OFICIAL (PDF del autor, 19 págs) publicado en /anteproyecto; secciones e índice actualizados | web `a078932` |
 | 2026-07-06 | J1+K1 | Bloque 5 web: PDF anteproyecto (24 págs) con visor+descarga; equity curve y retorno vs benchmark en Ganancias; bar charts AUC con línea de azar en Evaluación; skeletons/estados vacíos + a11y | web `d5e246b` |
 | 2026-07-07 | FIX benchmark | Benchmark del portafolio ECH→SPY (activos US ⇒ índice US; mismatch detectado en Ganancias). `snapshot.py BENCHMARK_SYMBOL="SPY"`, reseed re-pobló las 126 filas con cierres reales SPY. Resultado honesto: cum +1,93% vs SPY +10,55% (alpha −8,6pp). ECH/^DJI siguen solo como benchmarks del backtest. Web labels + anteproyecto (§ sistema en producción) corregidos, PDF regenerado | (este commit) + web `74b74c9` |
+| 2026-12-02 | OPS retoma | Crons predict/decide/snapshot re-habilitados (GitHub los desactiva tras 60 días sin actividad) + `keepalive.yml` dominical; Vercel prod + auto-deploy OK; performance re-poblado hasta 2026-12-02; portal: ^IPSA (404 Yahoo) reemplazado y labels benchmark S&P 500. Railway: trial vencido (decisión autor). Secret `ANTHROPIC_API_KEY` ausente → decide cae a rule-based. Hueco predicciones oct–nov sin rellenar (intencional) | bk `0a8b750`, web `a149a23` |
+| 2026-12-02 | I1 | Ejecución paper Alpaca (httpx), conciliación de fills, caja del libro, crons con `--execute`/sync; 15 tests. Inerte hasta keys paper | bk `d3a9890` |
