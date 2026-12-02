@@ -272,8 +272,9 @@ diarios vienen incluidos en Pro; **PITR es add-on pagado y NO lo cubre el Spend 
 > Los US$10 de compute credits cubren **un** proyecto Micro/Nano. Con el Spend Cap ON
 > no se cobra sobreuso de egress/storage/MAU (se restringe en vez de cobrar), pero
 > **compute, IPv4, PITR, custom domain y log drains NO los cubre el Spend Cap**.
-> La org tiene un 2º proyecto activo (`Panel-GG-DCU`, ajeno a la tesis) → ~US$10/mes
-> extra mientras siga activo en esta org (pausarlo o transferirlo a una org free).
+> El 2º proyecto activo (`Panel-GG-DCU`, ajeno a la tesis) se transfirió a la org free
+> `Elcarrasco-Free` y se pausó (2026-12-02) → la org Pro queda con 1 solo proyecto activo
+> (el de la tesis) = **US$25/mes**. Ojo: no restaurar los proyectos pausados de la org Pro.
 > Tras la defensa: downgrade a Free (se devuelve como crédito, no reembolso).
 
 ---
@@ -329,4 +330,4 @@ suficiente para la defensa.
 | 2026-12-02 | I1 aceptación | Keys paper en `.env`; cuenta paper ACTIVE limpia → bootstrap 6/6 fills (AAPL 40, GOOGL 30, MSFT 25, NVDA 18, SQM 35, TSLA 22). Railway pasado a Hobby → redeploy `5c5722d` ACTIVE: `/health` 200, `/predict/NVDA` 4 modelos, CORS Vercel OK. Pendiente secrets GitHub ALPACA_* | — |
 | 2026-12-02 | OPS healthcheck | `app/pipeline/healthcheck.py` + `healthcheck.yml` (dispatch + lunes 10:30 UTC): Supabase, Alpaca paper (cuenta, reloj, cuadratura libro/broker), Anthropic (llamada mínima; el router cae en silencio a rule-based) y `/health` Railway; solo lectura, sin imprimir credenciales; 6 tests. Run #1 en Actions: supabase/alpaca/api OK; **anthropic SKIP (falta secret `ANTHROPIC_API_KEY`)** → job rojo por `--strict` | bk `0d6247c` |
 | 2026-12-02 | OPS secrets OK | Secret `ANTHROPIC_API_KEY` cargado por el autor. Healthcheck #2 en Actions **4/4 OK**: supabase (6 posiciones), alpaca paper (ACTIVE, libro = broker, 0 órdenes abiertas), anthropic (`claude-haiku-4-5` responde), api `/health` 200. Todas las integraciones habilitadas; primeras órdenes reales del agente en decide-cron 2026-12-03 11:10 UTC | bk `96d8613` |
-| 2026-12-02 | D5 Supabase Pro | Autor paga Pro (org `pro`). Validado post-upgrade: proyecto tesis ACTIVE_HEALTHY; BD con portfolio 6, performance 231 (último 2026-12-02), ai_decisions 503, ml_predictions 1992; healthcheck local supabase/alpaca/api OK; portal Vercel 200; advisors health limpio, security 1 WARN (leaked password protection off). Costo: US$25 fijo + compute; 2º proyecto activo `Panel-GG-DCU` suma ~US$10/mes si sigue en la org | — |
+| 2026-12-02 | D5 Supabase Pro | Autor paga Pro (org `pro`). Validado post-upgrade: proyecto tesis ACTIVE_HEALTHY; BD con portfolio 6, performance 231 (último 2026-12-02), ai_decisions 503, ml_predictions 1992; healthcheck local supabase/alpaca/api OK; portal Vercel 200; advisors health limpio, security 1 WARN (leaked password protection off). Costo: US$25 fijo + compute; 2º proyecto activo `Panel-GG-DCU` (ajeno) → integración GitHub desconectada, transferido a org free `Elcarrasco-Free` y pausado ⇒ org Pro con 1 proyecto activo = US$25/mes | — |
