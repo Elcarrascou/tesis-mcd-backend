@@ -53,6 +53,11 @@ def run_orders(cs: list[Consolidation], *, execute: bool, write: bool) -> None:
             print(f"\n[skip] ejecución inerte: {e}")
 
     try:
+        # Primero registra los fills pendientes (p. ej. las órdenes de ayer que se
+        # ejecutaron en la apertura): posiciones y caja del libro quedan al día
+        # antes de dimensionar las órdenes de hoy.
+        if broker is not None:
+            sync(broker, write=write)
         positions = {p["symbol"]: p for p in get_portfolio()}
         _, cash = book_from_movements(get_movements())
     except RuntimeError as e:  # sin Supabase configurado

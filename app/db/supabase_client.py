@@ -120,16 +120,16 @@ def replace_performance(rows: list[dict]) -> None:
     client.table("performance").insert(rows).execute()
 
 
-def get_last_performance() -> dict | None:
-    """Última fila de performance (para el retorno diario encadenado)."""
-    res = (
-        get_client()
-        .table("performance")
-        .select("snapshot_date,total_value")
-        .order("snapshot_date", desc=True)
-        .limit(1)
-        .execute()
-    )
+def get_last_performance(before: str | None = None) -> dict | None:
+    """Última fila de performance (para el retorno diario encadenado).
+
+    Con `before` (YYYY-MM-DD) devuelve la última fila ANTERIOR a esa fecha, para
+    que re-escribir la fila de un día no calcule el retorno contra sí misma.
+    """
+    q = get_client().table("performance").select("snapshot_date,total_value")
+    if before:
+        q = q.lt("snapshot_date", before)
+    res = q.order("snapshot_date", desc=True).limit(1).execute()
     return res.data[0] if res.data else None
 
 

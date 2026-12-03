@@ -6,7 +6,9 @@ posiciones, caja, totales y retornos.
 
 from __future__ import annotations
 
-from app.pipeline.snapshot import build_snapshot
+import pandas as pd
+
+from app.pipeline.snapshot import build_snapshot, session_date
 
 # Dos posiciones simples: costo total = 10*100 + 5*200 = 2000.
 _POSITIONS = [
@@ -64,3 +66,16 @@ def test_benchmark_passthrough_and_none():
     assert perf["benchmark_return_pct"] == 12.3457
     _, perf2 = _build(cash=0.0)
     assert perf2["benchmark_return_pct"] is None
+
+
+def test_session_date_uses_new_york_session_not_utc():
+    # Barras diarias de Yahoo: medianoche de Nueva York (= 05:00 UTC en dic).
+    idx = pd.DatetimeIndex(
+        ["2026-12-01 00:00", "2026-12-02 00:00"], tz="America/New_York"
+    )
+    assert session_date(idx) == "2026-12-02"
+
+
+def test_session_date_naive_index():
+    idx = pd.DatetimeIndex(["2026-11-27", "2026-11-28"])
+    assert session_date(idx) == "2026-11-28"

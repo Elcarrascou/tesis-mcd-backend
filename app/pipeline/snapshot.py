@@ -17,6 +17,11 @@ Modelo de datos:
 - Benchmark = retorno buy&hold del ETF SPY (S&P 500) desde la fecha de inicio
   del portafolio: los activos son acciones listadas en EE.UU., por lo que el
   índice de referencia debe ser del mismo mercado.
+- Fecha de la fila = sesión bursátil de los precios usados (`market_date`), no
+  el día calendario de la corrida. El cron corre antes de la apertura de NYSE,
+  cuando el último precio es el cierre de la sesión anterior: la corrida del
+  martes en la mañana escribe la fila del lunes. Es idempotente (upsert por
+  fecha) y el retorno diario se calcula contra la fila anterior a esa fecha.
 
 Uso:
     python -m app.pipeline.snapshot            # dry-run (solo imprime)
@@ -77,6 +82,24 @@ def book_from_movements(
 def fetch_prices(symbols: list[str]) -> dict[str, float]:
     """Último precio de mercado por símbolo (Yahoo)."""
     return {s: float(get_quote(s)["price"]) for s in symbols}
+
+
+def session_date(index: pd.Index) -> str:
+    """Fecha (YYYY-MM-DD) de la última sesión de un índice diario de Yahoo.
+
+    Yahoo fecha cada barra diaria a medianoche de Nueva York, así que la fecha
+    de la marca de tiempo es la de la sesión (no se convierte a UTC).
+    """
+    return pd.Timestamp(index[-1]).date().isoformat()
+
+
+def market_date(symbol: str = BENCHMARK_SYMBOL) -> str:
+    """Sesión bursátil a la que corresponde el último precio de Yahoo.
+
+    Antes de la apertura es la sesión anterior; durante o después de la rueda
+    es la de hoy.
+    """
+    return session_date(get_history(symbol, period="5d").index)
 
 
 def benchmark_return(symbol: str, since: str) -> float:
@@ -153,7 +176,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Snapshot diario → portfolio + performance")
     parser.add_argument("--write", action="store_true", help="escribe en Supabase")
     parser.add_argument(
-        "--date", default=None, help="fecha del snapshot (YYYY-MM-DD); hoy por defecto"
+        "--date", default=None,
+        help="fecha del snapshot (YYYY-MM-DD); por defecto la sesión de los precios",
     )
     args = parser.parse_args()
 
@@ -166,7 +190,15 @@ def main() -> None:
     print(f"Revaluando {len(symbols)} posiciones: {symbols}")
     prices = fetch_prices(symbols)
 
-    last = get_last_performance()
+    snap_date = args.date
+    if not snap_date:
+        try:
+            snap_date = market_date()
+        except Exception as e:  # noqa: BLE001
+            snap_date = date.today().isoformat()
+            print(f"  ! fecha de sesión ({e}); uso fecha de hoy {snap_date}")
+
+    last = get_last_performance(before=snap_date)
     prev_total = float(last["total_value"]) if last else None
 
     bench: float | None = None
@@ -182,7 +214,6 @@ def main() -> None:
         initial_capital, cash = None, CASH_USD
     print(f"  caja={cash:.2f}  capital inicial={initial_capital}")
 
-    snap_date = args.date or date.today().isoformat()
     pf_rows, perf_row = build_snapshot(
         positions, prices,
         snapshot_date=snap_date, cash=cash,
