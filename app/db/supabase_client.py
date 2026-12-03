@@ -47,6 +47,19 @@ def insert_metrics(rows: list[dict]) -> None:
     get_client().table("model_metrics").insert(rows).execute()
 
 
+def count_since(table: str, column: str, since_iso: str) -> int:
+    """Cuántas filas de `table` tienen `column >= since_iso` (guard de corrida diaria)."""
+    r = (
+        get_client()
+        .table(table)
+        .select("id", count="exact")
+        .gte(column, since_iso)
+        .limit(1)
+        .execute()
+    )
+    return r.count or 0
+
+
 def get_portfolio() -> list[dict]:
     """Lee las posiciones del portafolio (cantidad y costo promedio)."""
     res = (

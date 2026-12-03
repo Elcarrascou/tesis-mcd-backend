@@ -3,11 +3,23 @@ name: Predict cron
 # Inferencia diaria → escribe en Supabase (ml_predictions).
 # Corre en GitHub Actions (gratis), usa los artefactos horneados en el repo y las
 # secrets del repositorio. Alternativa al cron de Railway (free tier limitado).
+#
+# Es el primer eslabón de la cadena diaria: al terminar dispara decide-cron.yml
+# (workflow_run) y éste dispara snapshot-cron.yml. Correrlo a mano con
+# "Run workflow" corre los tres. El pipeline no reescribe si ya hay predicciones
+# de hoy (app/pipeline/daily_guard.py), así que una corrida programada que llegue
+# atrasada después de una manual no duplica filas.
 on:
   schedule:
-    # 11:00 UTC ~ 07:00 Chile (tras cierre de sesiones previas). Ajustable.
-    - cron: "0 11 * * 1-5"
-  workflow_dispatch: {}  # permite correrlo a mano desde la pestaña Actions
+    # 11:17 UTC = 08:17 Chile (verano) / 07:17 (invierno). Minuto fuera de la hora
+    # en punto: GitHub atrasa más los schedule de :00 por carga.
+    - cron: "17 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Reescribir aunque ya haya predicciones de hoy"
+        type: boolean
+        default: false
 
 jobs:
   predict:
@@ -31,4 +43,5 @@ jobs:
           PYTHONUTF8: "1"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: python -m app.pipeline.predict --write
+          FORCE_FLAG: ${{ inputs.force && '--force' || '' }}
+        run: python -m app.pipeline.predict --write $FORCE_FLAG

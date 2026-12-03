@@ -1,19 +1,34 @@
 name: Decide cron
 
 # Agente IA diario -> escribe decisiones en Supabase (ai_decisions).
-# Espeja predict-cron.yml y corre justo despues (consume las predicciones frescas).
 # Motor anthropic (Claude Haiku reescribe el rationale; la decision sigue siendo
 # determinista/auditable). Si falta ANTHROPIC_API_KEY el router cae a rule-based.
 # --execute envia las ordenes a Alpaca PAPER (Fase I, sin dinero real); sin
 # ALPACA_* la ejecucion queda inerte y el job termina OK.
+#
+# Se dispara cuando termina predict-cron.yml (workflow_run), en vez de depender de
+# un horario propio. El schedule de 12:47 UTC es solo respaldo por si GitHub se
+# salta la corrida programada de predict: el pipeline no repite si ya hay
+# decisiones de hoy (app/pipeline/daily_guard.py) y las ordenes son idempotentes
+# en Alpaca por client_order_id.
 on:
+  workflow_run:
+    workflows: ["Predict cron"]
+    types: [completed]
   schedule:
-    # 11:10 UTC ~ 07:10 Chile, 10 min despues del predict-cron.
-    - cron: "10 11 * * 1-5"
-  workflow_dispatch: {}  # permite correrlo a mano desde la pestana Actions
+    # Respaldo: 12:47 UTC = 09:47 Chile (verano), antes de la apertura NYSE (14:30 UTC).
+    - cron: "47 12 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Repetir aunque ya haya decisiones de hoy"
+        type: boolean
+        default: false
 
 jobs:
   decide:
+    # Tras predict: solo si predict terminó OK (incluye el caso "ya corrió hoy").
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -37,4 +52,5 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: python -m app.pipeline.decide --engine anthropic --write --execute
+          FORCE_FLAG: ${{ inputs.force && '--force' || '' }}
+        run: python -m app.pipeline.decide --engine anthropic --write --execute $FORCE_FLAG

@@ -3,6 +3,10 @@
 Uso:
     python -m app.pipeline.predict            # dry-run (solo imprime)
     python -m app.pipeline.predict --write    # además inserta en ml_predictions
+    python -m app.pipeline.predict --write --force   # aunque ya haya filas de hoy
+
+Con `--write` no vuelve a escribir si ya hay predicciones de hoy (UTC); ver
+`app/pipeline/daily_guard.py`.
 """
 
 from __future__ import annotations
@@ -13,13 +17,21 @@ from app.constants import UNIVERSE
 from app.data.yahoo import get_history
 from app.db.supabase_client import insert_predictions
 from app.models import all_models
+from app.pipeline.daily_guard import already_ran_today
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Inferencia ML → ml_predictions")
     parser.add_argument("--write", action="store_true", help="escribe en Supabase")
     parser.add_argument("--symbols", nargs="*", default=UNIVERSE)
+    parser.add_argument("--force", action="store_true", help="escribe aunque ya haya filas de hoy")
     args = parser.parse_args()
+
+    if args.write and not args.force:
+        n = already_ran_today("ml_predictions", "predicted_at")
+        if n:
+            print(f"[skip] ya hay {n} predicciones de hoy (UTC); usar --force para repetir")
+            return
 
     models = all_models()
     for m in models:

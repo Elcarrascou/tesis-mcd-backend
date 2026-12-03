@@ -16,6 +16,11 @@ Uso:
     python -m app.pipeline.decide --engine rule-based   # sin LLM
     python -m app.pipeline.decide --orders        # + órdenes dimensionadas (sin enviar)
     python -m app.pipeline.decide --execute --write     # + envía a Alpaca paper
+    python -m app.pipeline.decide --execute --write --force   # aunque ya haya decisiones de hoy
+
+Con `--write` no corre de nuevo (ni decisiones ni órdenes) si ya hay decisiones
+de hoy (UTC); ver `app/pipeline/daily_guard.py`. Las órdenes además son
+idempotentes en Alpaca por `client_order_id` (símbolo + día).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from app.data.yahoo import get_history, get_quote
 from app.db.supabase_client import get_movements, get_portfolio, insert_decisions
 from app.models import all_models
 from app.pipeline.alpaca_sync import sync
+from app.pipeline.daily_guard import already_ran_today
 from app.pipeline.snapshot import book_from_movements
 
 
@@ -99,7 +105,14 @@ def main() -> None:
     parser.add_argument("--engine", default=None, help="ollama|anthropic|openai|rule-based")
     parser.add_argument("--orders", action="store_true", help="muestra órdenes dimensionadas")
     parser.add_argument("--execute", action="store_true", help="envía órdenes a Alpaca paper")
+    parser.add_argument("--force", action="store_true", help="repite aunque ya haya decisiones hoy")
     args = parser.parse_args()
+
+    if args.write and not args.force:
+        n = already_ran_today("ai_decisions", "created_at")
+        if n:
+            print(f"[skip] ya hay {n} decisiones de hoy (UTC); usar --force para repetir")
+            return
 
     models = all_models()
     for m in models:
