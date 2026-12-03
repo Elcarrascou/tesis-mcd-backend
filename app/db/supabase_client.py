@@ -120,6 +120,49 @@ def replace_performance(rows: list[dict]) -> None:
     client.table("performance").insert(rows).execute()
 
 
+def get_recent_decisions(limit: int = 60, symbol: str | None = None) -> list[dict]:
+    """Últimas decisiones del agente (más recientes primero)."""
+    q = (
+        get_client()
+        .table("ai_decisions")
+        .select("symbol,action,confidence,rationale,engine,created_at")
+    )
+    if symbol:
+        q = q.eq("symbol", symbol)
+    res = q.order("created_at", desc=True).limit(limit).execute()
+    return res.data or []
+
+
+def get_recent_predictions(symbol: str, limit: int = 12) -> list[dict]:
+    """Últimas predicciones ML de un símbolo (más recientes primero)."""
+    res = (
+        get_client()
+        .table("ml_predictions")
+        .select("model,prediction_type,predicted_value,signal,confidence,horizon_days,predicted_at")
+        .eq("symbol", symbol)
+        .order("predicted_at", desc=True)
+        .limit(limit)
+        .execute()
+    )
+    return res.data or []
+
+
+def get_performance_tail(n: int = 10) -> list[dict]:
+    """Últimas `n` filas de performance (más recientes primero)."""
+    res = (
+        get_client()
+        .table("performance")
+        .select(
+            "snapshot_date,total_value,daily_return_pct,"
+            "cumulative_return_pct,benchmark_return_pct"
+        )
+        .order("snapshot_date", desc=True)
+        .limit(n)
+        .execute()
+    )
+    return res.data or []
+
+
 def get_last_performance(before: str | None = None) -> dict | None:
     """Última fila de performance (para el retorno diario encadenado).
 

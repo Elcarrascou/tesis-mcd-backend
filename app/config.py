@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     alpaca_api_key: str = ""
     alpaca_secret_key: str = ""
     alpaca_paper: bool = True
+    # Feed de Market Data: 'iex' es el gratuito (sip requiere suscripción).
+    alpaca_data_feed: str = "iex"
+
+    # ── API del agente conversacional (OpenClaw / Alfred) ─────
+    # Token compartido para /agent/*. Vacío = endpoints deshabilitados (503).
+    agent_api_token: str = ""
 
     # ── App ───────────────────────────────────────────────────
     app_name: str = "Tesis MCD USACH — Backend ML"
