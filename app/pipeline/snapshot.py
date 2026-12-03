@@ -45,7 +45,9 @@ from app.db.supabase_client import (
 CASH_USD = 5000.0
 
 # Fecha de inicio del portafolio: base del retorno acumulado y del benchmark.
-INCEPTION_DATE = "2026-01-02"
+# = día en que la cuenta Alpaca paper compró el seed (libro = broker, ver
+# `rebase_alpaca.py`). Antes era 2026-01-02 (seed histórico de `reseed.py`).
+INCEPTION_DATE = "2026-12-02"
 
 # Benchmark del portafolio: SPY (SPDR S&P 500 ETF). El portafolio es 100%
 # acciones listadas en EE.UU. → el benchmark debe ser del mismo mercado.

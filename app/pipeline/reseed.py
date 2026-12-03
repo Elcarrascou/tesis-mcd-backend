@@ -1,5 +1,9 @@
 """Re-seed coherente del portafolio demo con precios REALES de Yahoo (Bloque 2).
 
+HISTÓRICO: reemplazado por `rebase_alpaca.py` (2026-12-03), que alinea el libro
+con las compras reales del seed en Alpaca paper. No volver a correr con
+`--write`: sobrescribiría el libro conciliado con el broker.
+
 Problema que corrige: el seed original usaba precios inventados (~2024), NVDA
 tenía costo pre-split (620 vs ~62 post split 10:1) y `performance` arrancaba en
 mayo con retornos fabricados mientras el benchmark se calculaba desde enero.
