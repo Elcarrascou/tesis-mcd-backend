@@ -5,13 +5,16 @@ Sin red ni Supabase."""
 from __future__ import annotations
 
 import logging
+import time
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.agent import briefing
+from app.agent.report_pdf import report_pdf
 from app.api import agent as agent_api
 from app.data import market
 from app.main import RedactQueryToken, app
@@ -196,6 +199,51 @@ def test_report_text():
     assert "SPY +0,80%" in txt and "▲ 300 suben" in txt and "X +5,0%" in txt
 
 
+def test_report_pdf_renders_full_and_empty():
+    view = briefing.portfolio_view(
+        [{"symbol": "AAA", "quantity": 10, "avg_price": 100}],
+        {"AAA": {"price": 110, "prev_close": 100, "change_pct": 10.0, "session": "2026-12-03"}},
+        cash=5000,
+        initial_capital=6000,
+    )
+    market_summary = {
+        "covered": 2, "advancers": 1, "decliners": 1, "unchanged": 0,
+        "top_gainers": [{"symbol": "X", "name": "Equis Corp", "change_pct": 5.0}],
+        "top_losers": [{"symbol": "Y", "name": "Ye Inc", "change_pct": -4.0}],
+        "sectors": [{"sector": "Energy", "avg_change_pct": 1.2, "count": 1},
+                    {"sector": "Utilities", "avg_change_pct": -0.7, "count": 1}],
+    }
+    pdf = report_pdf(
+        view,
+        inception="2026-12-02",
+        benchmark_pct=1.5,
+        spy={"change_pct": 0.8},
+        # Fundamento con emoji y caracteres fuera de cp1252: no debe romper.
+        decisions=[{"symbol": "AAA", "action": "buy", "confidence": 72.4,
+                    "rationale": "Momentum ▲ fuerte 🚀 " * 40,
+                    "created_at": "2026-12-03T12:00:00Z"}],
+        fills=[{"symbol": "AAA", "side": "buy", "quantity": 2, "price": 105.5,
+                "amount": 211.0, "executed_at": "2026-12-03T14:31:00Z"}],
+        open_orders=[{"side": "sell", "qty": "1", "symbol": "AAA"}],
+        market=market_summary,
+        performance=[
+            {"snapshot_date": "2026-12-02", "cumulative_return_pct": 0.0,
+             "benchmark_return_pct": 0.0},
+            {"snapshot_date": "2026-12-03", "cumulative_return_pct": 1.67,
+             "benchmark_return_pct": None},
+        ],
+        as_of="03-12-2026 18:30",
+    )
+    assert pdf.startswith(b"%PDF") and len(pdf) > 2000
+
+    empty = briefing.portfolio_view([], {}, cash=1000, initial_capital=1000)
+    pdf = report_pdf(
+        empty, inception="2026-12-02", benchmark_pct=None, spy=None, decisions=[],
+        fills=[], open_orders=[], market=None,
+    )
+    assert pdf.startswith(b"%PDF")
+
+
 # ── Endpoints /agent/* ─────────────────────────────────────────────────────
 
 
@@ -250,6 +298,68 @@ def test_agent_report_text(token, monkeypatch):
     assert r.headers["content-type"].startswith("text/plain")
     assert "Reporte diario" in r.text and "Cartera: US$ 12,00" in r.text
     assert client.get("/agent/report", params={"key": TOKEN}).json()["session"] == "2026-12-03"
+
+
+@pytest.fixture
+def report_mocks(monkeypatch):
+    view = briefing.portfolio_view(
+        [{"symbol": "AAA", "quantity": 1, "avg_price": 1}],
+        {"AAA": {"price": 2, "prev_close": 1, "change_pct": 100.0, "session": "2026-12-03"}},
+        cash=10, initial_capital=11,
+    )
+    monkeypatch.setattr(agent_api, "_portfolio", lambda: (dict(view), [], {}))
+    monkeypatch.setattr(agent_api, "broker", lambda: SimpleNamespace(open_orders=lambda: []))
+    monkeypatch.setattr(market, "quotes", lambda syms, md=None: {})
+    monkeypatch.setattr(agent_api.db, "get_recent_decisions", lambda n, symbol=None: [])
+    monkeypatch.setattr(
+        agent_api.db, "get_performance_tail",
+        lambda n=10: [{"snapshot_date": "2026-12-02", "cumulative_return_pct": 0.0,
+                       "benchmark_return_pct": 0.0}],
+    )
+    monkeypatch.setattr(agent_api, "_benchmark", lambda: 0.5)
+
+
+def test_agent_report_pdf(token, report_mocks):
+    r = client.get("/agent/report.pdf", params={"key": TOKEN})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/pdf"
+    assert 'filename="reporte-2026-12-03.pdf"' in r.headers["content-disposition"]
+    assert r.content.startswith(b"%PDF")
+    assert client.get("/agent/report.pdf").status_code == 401
+
+
+def test_agent_pdf_signed_link(token, report_mocks):
+    r = client.get(
+        "/agent/report/pdf-link",
+        params={"key": TOKEN, "ttl": 600},
+        headers={"x-forwarded-proto": "https", "host": "api.example.test"},
+    )
+    assert r.status_code == 200, r.text
+    url = r.json()["url"]
+    assert url.startswith("https://api.example.test/files/reporte-") and TOKEN not in url
+    parts = urlsplit(url)
+    pdf = client.get(f"{parts.path}?{parts.query}")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert pdf.headers["content-type"] == "application/pdf"
+
+    # Firma alterada, enlace vencido, nombre inválido, vigencia excesiva.
+    bad = parts.query[:-4] + "0000"
+    assert client.get(f"{parts.path}?{bad}").status_code == 403
+    name = "reporte-2026-12-03.pdf"
+    past = int(time.time()) - 5
+    q = f"exp={past}&sig={agent_api._sign(name, past)}"
+    assert client.get(f"/files/{name}?{q}").status_code == 410
+    far = int(time.time()) + 10 * 24 * 3600
+    q = f"exp={far}&sig={agent_api._sign(name, far)}"
+    assert client.get(f"/files/{name}?{q}").status_code == 403
+    q = f"exp={far}&sig={agent_api._sign('x.pdf', far)}"
+    assert client.get(f"/files/x.pdf?{q}").status_code == 404
+
+
+def test_signed_link_disabled_without_token(monkeypatch):
+    monkeypatch.setattr(agent_api, "get_settings", lambda: SimpleNamespace(agent_api_token=""))
+    r = client.get(f"/files/reporte-2026-12-03.pdf?exp={int(time.time()) + 60}&sig={'0' * 64}")
+    assert r.status_code == 503
 
 
 def test_agent_maps_broker_errors(token, monkeypatch):

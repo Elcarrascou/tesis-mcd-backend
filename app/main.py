@@ -50,6 +50,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(predict.router)
 app.include_router(agent.router)
+app.include_router(agent.files_router)
 
 
 @app.get("/", tags=["infra"])

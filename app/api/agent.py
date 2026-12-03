@@ -7,28 +7,40 @@ configurado los endpoints responden 503 (deshabilitados).
 
 Ningún endpoint escribe ni envía órdenes: el bot solo informa.
 
+`GET /files/reporte-YYYY-MM-DD.pdf?exp=&sig=` es la única ruta sin token: la
+autoriza una firma HMAC-SHA256 (clave = AGENT_API_TOKEN) con vencimiento.
+
 - GET /agent/portfolio            cartera valuada en vivo (libro de la tesis)
 - GET /agent/movements            últimos movimientos + fills sin conciliar + órdenes abiertas
 - GET /agent/decisions            última decisión IA por símbolo (o historial de uno)
 - GET /agent/report               reporte diario (JSON o `formato=texto`)
+- GET /agent/report.pdf           reporte diario en PDF (descarga directa)
+- GET /agent/report/pdf-link      enlace firmado y temporal al PDF (para adjuntarlo
+                                  en Telegram sin exponer el token)
 - GET /agent/market/quotes        precio y variación de símbolos puntuales
 - GET /agent/market/sp500         alzas/bajas, amplitud y sectores del S&P 500
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
 import secrets
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse, Response
 
 from app.agent import briefing
 from app.agent.broker import AlpacaPaperBroker, BrokerNotConfigured
+from app.agent.report_pdf import report_pdf
 from app.config import get_settings
 from app.data import market
 from app.db import supabase_client as db
@@ -164,46 +176,160 @@ def decisions(
     }
 
 
+def _report_data(movers: int) -> dict:
+    """Datos del reporte diario (comunes a texto, JSON y PDF)."""
+    view, fills, quotes = _portfolio()
+    with upstream():
+        open_orders = broker().open_orders()
+        constituents = market.sp500_constituents()
+        sp_quotes = market.quotes([c["symbol"] for c in constituents])
+    return {
+        "view": view,
+        "inception": INCEPTION_DATE,
+        "benchmark_pct": _benchmark(),
+        "spy": quotes.get(BENCHMARK_SYMBOL),
+        "decisions": briefing.latest_decisions(db.get_recent_decisions(60)),
+        "fills": briefing.session_fills(fills, view["session"]),
+        "open_orders": open_orders,
+        "market": market.sp500_summary(sp_quotes, constituents, top=movers),
+        "movers": movers,
+    }
+
+
 @router.get("/report", response_model=None)
 def report(
     formato: str = Query("json", pattern="^(json|texto)$"),
     movers: int = Query(5, ge=1, le=10),
 ) -> dict | PlainTextResponse:
     """Reporte diario: cartera, decisiones, ejecuciones y resumen del S&P 500."""
-    view, fills, quotes = _portfolio()
-    session = view["session"]
-    with upstream():
-        open_orders = broker().open_orders()
-        constituents = market.sp500_constituents()
-        sp_quotes = market.quotes([c["symbol"] for c in constituents])
-    sp = market.sp500_summary(sp_quotes, constituents, top=movers)
-    latest = briefing.latest_decisions(db.get_recent_decisions(60))
-    today_fills = briefing.session_fills(fills, session)
-    bench = _benchmark()
-    text = briefing.report_text(
-        view,
-        inception=INCEPTION_DATE,
-        benchmark_pct=bench,
-        spy=quotes.get(BENCHMARK_SYMBOL),
-        decisions=latest,
-        fills=today_fills,
-        open_orders=open_orders,
-        market=sp,
-        movers=movers,
-    )
+    d = _report_data(movers)
+    text = briefing.report_text(**d)
     if formato == "texto":
         return PlainTextResponse(text)
     return {
         "texto": text,
-        "session": session,
-        "portfolio": view,
-        "benchmark_since_inception_pct": bench,
-        "decisions": latest,
-        "session_fills": today_fills,
-        "open_orders": [_slim_order(o) for o in open_orders],
-        "sp500": {k: v for k, v in sp.items() if k != "sectors"},
+        "session": d["view"]["session"],
+        "portfolio": d["view"],
+        "benchmark_since_inception_pct": d["benchmark_pct"],
+        "decisions": d["decisions"],
+        "session_fills": d["fills"],
+        "open_orders": [_slim_order(o) for o in d["open_orders"]],
+        "sp500": {k: v for k, v in d["market"].items() if k != "sectors"},
         "as_of": _now(),
     }
+
+
+# ── PDF ─────────────────────────────────────────────────────────────────────
+
+LOCAL_TZ = ZoneInfo("America/Santiago")
+PDF_NAME = re.compile(r"^reporte-\d{4}-\d{2}-\d{2}\.pdf$")
+PDF_LINK_MAX_TTL = 24 * 3600
+
+
+def _performance_series(view: dict) -> list[dict]:
+    """Serie de `performance` (cronológica) + el punto en vivo de la sesión actual."""
+    try:
+        rows = list(reversed(db.get_performance_tail(120)))
+    except Exception:  # noqa: BLE001 — el gráfico es opcional
+        rows = []
+    session = view.get("session")
+    if session and view.get("cumulative_pct") is not None:
+        rows = [r for r in rows if r["snapshot_date"] < session]
+        rows.append(
+            {
+                "snapshot_date": session,
+                "cumulative_return_pct": view["cumulative_pct"],
+                "benchmark_return_pct": view.get("benchmark_since_inception_pct"),
+            }
+        )
+    return rows
+
+
+def _pdf_bytes(movers: int) -> tuple[bytes, str]:
+    d = _report_data(movers)
+    d["view"]["benchmark_since_inception_pct"] = d["benchmark_pct"]
+    pdf = report_pdf(
+        **d,
+        performance=_performance_series(d["view"]),
+        as_of=datetime.now(LOCAL_TZ).strftime("%d-%m-%Y %H:%M (hora de Chile)"),
+    )
+    return pdf, f"reporte-{d['view']['session'] or datetime.now(LOCAL_TZ).date()}.pdf"
+
+
+def _pdf_response(pdf: bytes, filename: str) -> Response:
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+def _sign(name: str, exp: int) -> str:
+    key = get_settings().agent_api_token.encode()
+    return hmac.new(key, f"{name}|{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def _public_base(request: Request) -> str:
+    """Origen público (detrás del proxy de Railway llega como http)."""
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    return f"{proto}://{host or request.url.netloc}"
+
+
+@router.get("/report.pdf")
+def report_pdf_file(movers: int = Query(5, ge=1, le=10)) -> Response:
+    """Reporte diario en PDF (descarga directa, requiere token)."""
+    return _pdf_response(*_pdf_bytes(movers))
+
+
+@router.get("/report/pdf-link")
+def report_pdf_link(
+    request: Request,
+    ttl: int = Query(3600, ge=60, le=PDF_LINK_MAX_TTL, description="Vigencia en segundos"),
+) -> dict:
+    """Enlace firmado y temporal al PDF del reporte, sin el token del agente.
+
+    Para adjuntar el PDF en Telegram (`message` → `media: <url>`): el enlace
+    puede pasar por servidores de terceros y vence solo. El PDF se genera al
+    abrir el enlace, con datos en vivo.
+    """
+    name = f"reporte-{datetime.now(LOCAL_TZ).date()}.pdf"
+    exp = int(time.time()) + ttl
+    url = f"{_public_base(request)}/files/{name}?exp={exp}&sig={_sign(name, exp)}"
+    return {
+        "url": url,
+        "filename": name,
+        "expires_at": datetime.fromtimestamp(exp, UTC).isoformat(timespec="seconds"),
+        "note": "Adjuntar con la herramienta message (media = url). No requiere token.",
+    }
+
+
+files_router = APIRouter(tags=["agent"])
+
+
+@files_router.get("/files/{name}")
+def signed_report_pdf(
+    name: str,
+    exp: int = Query(...),
+    sig: str = Query(..., min_length=64, max_length=64),
+) -> Response:
+    """PDF del reporte vía enlace firmado (`/agent/report/pdf-link`)."""
+    if not get_settings().agent_api_token:
+        raise HTTPException(503, "API del agente deshabilitada (falta AGENT_API_TOKEN)")
+    if not PDF_NAME.match(name):
+        raise HTTPException(404, "No encontrado")
+    if not hmac.compare_digest(sig, _sign(name, exp)):
+        raise HTTPException(403, "Firma inválida")
+    now = int(time.time())
+    if exp < now:
+        raise HTTPException(410, "Enlace vencido: pedir uno nuevo")
+    if exp > now + PDF_LINK_MAX_TTL:
+        raise HTTPException(403, "Vigencia inválida")
+    pdf, _ = _pdf_bytes(5)
+    return _pdf_response(pdf, name)
 
 
 @router.get("/market/quotes")
