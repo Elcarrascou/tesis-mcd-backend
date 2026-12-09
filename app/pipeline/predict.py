@@ -5,8 +5,8 @@ Uso:
     python -m app.pipeline.predict --write    # además inserta en ml_predictions
     python -m app.pipeline.predict --write --force   # aunque ya haya filas de hoy
 
-Con `--write` no vuelve a escribir si ya hay predicciones de hoy (UTC); ver
-`app/pipeline/daily_guard.py`.
+Con `--write` no vuelve a escribir si ya hay predicciones de la sesión de hoy
+(fecha de Nueva York); ver `app/pipeline/daily_guard.py`.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def main() -> None:
     if args.write and not args.force:
         n = already_ran_today("ml_predictions", "predicted_at")
         if n:
-            print(f"[skip] ya hay {n} predicciones de hoy (UTC); usar --force para repetir")
+            print(f"[skip] ya hay {n} predicciones de la sesión de hoy (ET); --force para repetir")
             return
 
     models = all_models()

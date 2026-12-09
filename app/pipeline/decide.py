@@ -19,14 +19,14 @@ Uso:
     python -m app.pipeline.decide --execute --write --force   # aunque ya haya decisiones de hoy
 
 Con `--write` no corre de nuevo (ni decisiones ni órdenes) si ya hay decisiones
-de hoy (UTC); ver `app/pipeline/daily_guard.py`. Las órdenes además son
-idempotentes en Alpaca por `client_order_id` (símbolo + día).
+de la sesión de hoy (fecha de Nueva York); ver `app/pipeline/daily_guard.py`.
+Las órdenes además son idempotentes en Alpaca por `client_order_id`
+(símbolo + día de sesión).
 """
 
 from __future__ import annotations
 
 import argparse
-from datetime import date
 
 import httpx
 
@@ -39,7 +39,7 @@ from app.data.yahoo import get_history, get_quote
 from app.db.supabase_client import get_movements, get_portfolio, insert_decisions
 from app.models import all_models
 from app.pipeline.alpaca_sync import sync
-from app.pipeline.daily_guard import already_ran_today
+from app.pipeline.daily_guard import already_ran_today, session_day
 from app.pipeline.snapshot import book_from_movements
 
 
@@ -88,7 +88,7 @@ def run_orders(cs: list[Consolidation], *, execute: bool, write: bool) -> None:
         return
 
     pending = {o["symbol"] for o in broker.open_orders()}
-    day = date.today().isoformat()
+    day = session_day().isoformat()
     for o in plan:
         if o["symbol"] in pending:
             print(f"  = {o['symbol']}: ya hay una orden abierta, se omite")
@@ -116,7 +116,7 @@ def main() -> None:
     if args.write and not args.force:
         n = already_ran_today("ai_decisions", "created_at")
         if n:
-            print(f"[skip] ya hay {n} decisiones de hoy (UTC); usar --force para repetir")
+            print(f"[skip] ya hay {n} decisiones de la sesión de hoy (ET); --force para repetir")
             return
 
     models = all_models()
