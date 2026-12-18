@@ -1,13 +1,16 @@
 # ── Runtime (Fase A) ──────────────────────────────────────────
-# Las librerías de ML pesadas (torch, prophet, xgboost, scikit-learn)
-# se agregan en la Fase B. Aquí solo el esqueleto del servicio.
-fastapi>=0.115
-uvicorn[standard]>=0.34
-yfinance>=0.2.50
-pandas>=2.2
-numpy>=2.0
-supabase>=2.10
-pydantic-settings>=2.6
-httpx>=0.27
-fpdf2>=2.8
-tzdata
+# Versiones FIJAS (==): los crons de GitHub Actions y la imagen de Railway
+# instalan desde cero en cada corrida. Con rangos (>=) una versión nueva de
+# una librería puede romper el pipeline sin ningún cambio en el código
+# (pasó el 2026-12-09 con scikit-learn 1.10). Mismas versiones que el venv
+# local con que se entrenaron los artefactos.
+fastapi==0.136.3
+uvicorn[standard]==0.49.0
+yfinance==1.4.1
+pandas==3.0.3
+numpy==2.4.6
+supabase==2.31.0
+pydantic-settings==2.14.1
+httpx==0.28.1
+fpdf2==2.9.0
+tzdata==2026.2
